@@ -1,0 +1,80 @@
+{
+ "standard": {
+  "name": "山田 太郎",
+  "company": "株式会社サンプル商事",
+  "phones": [
+   "03-1234-5678"
+  ],
+  "mobiles": [
+   "090-1111-2222"
+  ],
+  "emails": [
+   "t.yamada@sample.co.jp"
+  ]
+ },
+ "english": {
+  "name": "鈴木 一郎",
+  "company": "ABCテクノロジー株式会社",
+  "phones": [
+   "06-1234-5678"
+  ],
+  "emails": [
+   "ichiro@abc-tech.com"
+  ]
+ },
+ "multi": {
+  "name": "佐藤 花子",
+  "company": "(株)ミライ建設",
+  "phones": [
+   "045-123-4567",
+   "045-123-4500"
+  ],
+  "mobiles": [
+   "080-3333-4444"
+  ],
+  "emails": [
+   "sato@mirai-kensetsu.jp",
+   "hanako@mirai.jp"
+  ]
+ },
+ "small": {
+  "name": "髙橋 健之介",
+  "company": "一般社団法人日本中小製造業デジタル化推進協議会",
+  "phones": [
+   "06-5555-6666"
+  ],
+  "emails": [
+   "takahashi@jmd.or.jp"
+  ]
+ },
+ "tilted": {
+  "name": "山田 太郎",
+  "company": "株式会社サンプル商事",
+  "phones": [
+   "03-1234-5678"
+  ],
+  "mobiles": [
+   "090-1111-2222"
+  ],
+  "emails": [
+   "t.yamada@sample.co.jp"
+  ]
+ },
+ "dark": {
+  "name": "山田 太郎",
+  "company": "株式会社サンプル商事",
+  "phones": [
+   "03-1234-5678"
+  ],
+  "mobiles": [
+   "090-1111-2222"
+  ],
+  "emails": [
+   "t.yamada@sample.co.jp"
+  ]
+ },
+ "vertical": {
+  "name": "田中誠",
+  "company": "株式会社和風堂"
+ }
+}
