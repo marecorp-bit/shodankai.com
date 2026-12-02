@@ -1,0 +1,66 @@
+# XcodeGen の定義ファイル。Mac で `xcodegen generate` を実行すると MeishiApp.xcodeproj が生成されます。
+name: MeishiApp
+options:
+  bundleIdPrefix: app.meishi
+  deploymentTarget:
+    iOS: "17.0"
+  developmentLanguage: ja
+packages:
+  MeishiCore:
+    path: MeishiCore
+settings:
+  base:
+    SWIFT_VERSION: "5.10"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    # 署名チームは Xcode の Signing & Capabilities で自分の Apple ID を選んでください
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: Automatic
+targets:
+  MeishiApp:
+    type: application
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: MeishiApp
+    dependencies:
+      - package: MeishiCore
+    info:
+      path: MeishiApp/Resources/Info.plist
+      properties:
+        CFBundleDisplayName: 名刺帳
+        CFBundleDevelopmentRegion: ja
+        LSRequiresIPhoneOS: true
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UILaunchScreen: {}
+        UIRequiredDeviceCapabilities: [arm64, still-camera, auto-focus-camera]
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIFileSharingEnabled: false
+        ITSAppUsesNonExemptEncryption: false
+        NSCameraUsageDescription: 名刺を撮影して文字を読み取るためにカメラを使用します。画像は端末内にのみ保存されます。
+        NSFaceIDUsageDescription: 名刺データを保護するためのロック解除に Face ID を使用します。
+        NSPhotoLibraryUsageDescription: 写真に撮った名刺を取り込むために使用します。
+        LSApplicationQueriesSchemes: [tel, mailto, maps]
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: 名刺帳バックアップ
+            LSHandlerRank: Owner
+            LSItemContentTypes: [app.meishi.backup]
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: app.meishi.backup
+            UTTypeDescription: 名刺帳バックアップ
+            UTTypeConformsTo: [public.data]
+            UTTypeTagSpecification:
+              public.filename-extension: [meishibackup]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.meishi.MeishiApp
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        INFOPLIST_KEY_UIStatusBarStyle: UIStatusBarStyleDefault
+schemes:
+  MeishiApp:
+    build:
+      targets:
+        MeishiApp: all
