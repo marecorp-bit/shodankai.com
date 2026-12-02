@@ -4,3 +4,4 @@ public/models/
 public/ort/
 public/dict/
 *.log
+*.tsbuildinfo
