@@ -5,7 +5,6 @@
 // - フレームの明るさ・鮮鋭度・知覚ハッシュ
 
 import type { Quad, Point } from '../core/autocapture';
-import { dHash } from '../core/autocapture';
 
 export interface RGBA { data: Uint8ClampedArray; width: number; height: number }
 export interface Gray { data: Uint8Array; width: number; height: number }
@@ -187,7 +186,7 @@ export function detectCard(img: RGBA | Gray, opts: DetectOptions = {}): Quad | n
 // ---- 射影変換 ----
 
 /** 4 点対応から射影変換行列（dst → src）を求める */
-function homography(src: Point[], dst: Point[]): number[] {
+export function homography(src: Point[], dst: Point[]): number[] {
   // dst の点を src に写す行列 H（8 未知数）を解く
   const A: number[][] = [], b: number[] = [];
   for (let i = 0; i < 4; i++) {
@@ -303,9 +302,38 @@ export function rotate(img: RGBA, deg: 90 | 180 | 270): RGBA {
 
 // ---- フレーム解析 ----
 
-export interface FrameStats { brightness: number; sharpness: number; hash: string | null }
+export interface FrameStats { brightness: number; sharpness: number; signature: number[] | null }
 
-/** 名刺領域（無ければ中央）の明るさ・鮮鋭度・dHash */
+/**
+ * 名刺の「文字の配置」の特徴量（同じ名刺かどうかの判定用）。
+ * 名刺領域を 128×80 に台形補正し、輝度勾配（文字のある場所で大きい）を 64×40 にまとめたもの。
+ * 白い名刺どうしでも、文字の位置が違えば異なる値になる。
+ */
+export function cardSignature(g: Gray, quad: Quad): number[] {
+  const P = quad.map((p) => ({ x: p.x * g.width, y: p.y * g.height }));
+  const wide = Math.hypot(P[1].x - P[0].x, P[1].y - P[0].y) >= Math.hypot(P[3].x - P[0].x, P[3].y - P[0].y);
+  const W = wide ? 128 : 80, H = wide ? 80 : 128;
+  const Hm = homography(P, [{ x: 0, y: 0 }, { x: W, y: 0 }, { x: W, y: H }, { x: 0, y: H }]);
+  const px = new Float32Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const X = x + 0.5, Y = y + 0.5, z = Hm[6] * X + Hm[7] * Y + 1;
+    const sx = Math.round((Hm[0] * X + Hm[1] * Y + Hm[2]) / z), sy = Math.round((Hm[3] * X + Hm[4] * Y + Hm[5]) / z);
+    px[y * W + x] = g.data[Math.min(g.height - 1, Math.max(0, sy)) * g.width + Math.min(g.width - 1, Math.max(0, sx))];
+  }
+  const out: number[] = [];
+  for (let y = 0; y < H; y += 2) for (let x = 0; x < W; x += 2) {
+    let e = 0;
+    for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) {
+      const xx = Math.min(W - 2, x + dx), yy = Math.min(H - 2, y + dy);
+      const c = px[yy * W + xx];
+      e += Math.abs(px[yy * W + xx + 1] - c) + Math.abs(px[(yy + 1) * W + xx] - c);
+    }
+    out.push(e);
+  }
+  return out;
+}
+
+/** 名刺領域（無ければ中央）の明るさ・鮮鋭度・特徴量 */
 export function frameStats(g: Gray, quad: Quad | null): FrameStats {
   const { width: w, height: h } = g;
   let minX = w * 0.2, maxX = w * 0.8, minY = h * 0.3, maxY = h * 0.7;
@@ -315,7 +343,7 @@ export function frameStats(g: Gray, quad: Quad | null): FrameStats {
   }
   minX = Math.max(1, Math.floor(minX)); minY = Math.max(1, Math.floor(minY));
   maxX = Math.min(w - 2, Math.ceil(maxX)); maxY = Math.min(h - 2, Math.ceil(maxY));
-  if (maxX - minX < 16 || maxY - minY < 16) return { brightness: 0.5, sharpness: 0, hash: null };
+  if (maxX - minX < 16 || maxY - minY < 16) return { brightness: 0.5, sharpness: 0, signature: null };
   const px = (x: number, y: number) => g.data[y * w + x];
   let sum = 0, n = 0, ls = 0, lq = 0;
   const step = Math.max(1, Math.floor((maxX - minX) / 160));
@@ -327,13 +355,5 @@ export function frameStats(g: Gray, quad: Quad | null): FrameStats {
   }
   const mean = ls / n;
   const variance = lq / n - mean * mean;
-  const cells: number[] = [];
-  const cw = (maxX - minX) / 9, ch = (maxY - minY) / 8;
-  for (let gy = 0; gy < 8; gy++) for (let gx = 0; gx < 9; gx++) {
-    let s = 0, k = 0;
-    for (let yy = Math.floor(minY + gy * ch); yy < Math.floor(minY + (gy + 1) * ch); yy += 2)
-      for (let xx = Math.floor(minX + gx * cw); xx < Math.floor(minX + (gx + 1) * cw); xx += 2) { s += px(xx, yy); k++; }
-    cells.push(k ? s / k : 0);
-  }
-  return { brightness: sum / n / 255, sharpness: Math.min(1, variance / 300), hash: dHash(cells) };
+  return { brightness: sum / n / 255, sharpness: Math.min(1, variance / 300), signature: quad ? cardSignature(g, quad) : null };
 }

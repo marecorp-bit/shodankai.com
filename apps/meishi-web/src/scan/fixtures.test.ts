@@ -7,7 +7,8 @@ import { readFileSync } from 'node:fs';
 import { PaddleOCR } from '../ocr/paddle';
 import { processCardImage, VARIANT_LABELS } from './processCard';
 import { DEFAULT_POLICY } from '../core/quality';
-import { detectCard, type RGBA } from '../vision/image';
+import { detectCard, frameStats, toGray, downscaleGray, type RGBA } from '../vision/image';
+import { similarity } from '../core/autocapture';
 import { comparisonKey } from '../core/text';
 
 const M = 'public/models/';
@@ -51,6 +52,20 @@ describe('合成名刺画像の通しテスト', () => {
     expect(score.phone[0]).toBe(score.phone[1]);
     expect(score.company[0]).toBeGreaterThanOrEqual(score.company[1] - 1);
     expect(score.email[0]).toBeGreaterThanOrEqual(score.email[1] - 1);
+  });
+
+  it('同じ名刺かどうかの判定（実画像）', async () => {
+    const sig = async (f: string) => {
+      const g = downscaleGray(toGray(await load(f)), 480);
+      const q = detectCard(g, { maxSide: 320 });
+      return frameStats(g, q).signature!;
+    };
+    const std = await sig('standard.jpg'), tilted = await sig('tilted.jpg'), dark = await sig('dark.jpg');
+    const others = [await sig('english.jpg'), await sig('multi.jpg'), await sig('small.jpg')];
+    console.log('同じ名刺', similarity(std, tilted).toFixed(2), similarity(std, dark).toFixed(2), '別の名刺', others.map((o) => similarity(std, o).toFixed(2)).join(' '));
+    expect(similarity(std, tilted)).toBeGreaterThan(0.8);
+    expect(similarity(std, dark)).toBeGreaterThan(0.8);
+    for (const o of others) expect(similarity(std, o)).toBeLessThan(0.7);
   });
 
   it('四隅検出（傾き 12°）', async () => {

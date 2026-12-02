@@ -56,7 +56,8 @@ public struct AutoCaptureConfig: Sendable, Codable, Hashable {
     public var maxMovement = 0.012
     public var stableDuration: TimeInterval = 0.6
     public var minBrightness = 0.18
-    public var maxBrightness = 0.95
+    // 白い名刺は平均輝度が高いのが普通なので、ほぼ真っ白（文字が見えない）のときだけ止める
+    public var maxBrightness = 0.99
     public var minSharpness = 0.25
     public var cooldown: TimeInterval = 1.2
     /// 前回撮影と同じ名刺とみなすハッシュ距離（64bit 中）

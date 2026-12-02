@@ -7,7 +7,7 @@ export const ARCHIVE_MAGIC = new TextEncoder().encode('MSAR1\n');
 function u32(n: number) { const b = new Uint8Array(4); new DataView(b.buffer).setUint32(0, n); return b; }
 function u64(n: number) { const b = new Uint8Array(8); new DataView(b.buffer).setBigUint64(0, BigInt(n)); return b; }
 
-export function concat(parts: Uint8Array[]): Uint8Array {
+export function concat(parts: Uint8Array[]): Uint8Array<ArrayBuffer> {
   const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
   let o = 0;
   for (const p of parts) { out.set(p, o); o += p.length; }
@@ -27,7 +27,7 @@ export class ArchiveWriter {
 }
 
 export class ArchiveReader {
-  private buf = new Uint8Array(0);
+  private buf: Uint8Array<ArrayBuffer> = new Uint8Array(0);
   private sawMagic = false;
   finished = false;
 
@@ -61,7 +61,7 @@ export class ArchiveReader {
 export const frame = (chunk: Uint8Array) => concat([u32(chunk.length), chunk]);
 
 export class Deframer {
-  private buf = new Uint8Array(0);
+  private buf: Uint8Array<ArrayBuffer> = new Uint8Array(0);
   feed(data: Uint8Array): Uint8Array[] {
     this.buf = concat([this.buf, data]);
     const out: Uint8Array[] = [];

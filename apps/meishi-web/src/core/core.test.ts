@@ -10,7 +10,7 @@ import { exactKey, looseKey, findVariantGroups } from './company';
 import { findDuplicates, type ContactFingerprint } from './duplicate';
 import { exportCSV, vcard, type ExportContact } from './exporters';
 import { ArchiveWriter, ArchiveReader, Deframer, frame, concat } from './archive';
-import { AutoCaptureEngine, type FrameObservation, type Quad } from './autocapture';
+import { AutoCaptureEngine, similarity, type FrameObservation, type Quad } from './autocapture';
 
 const L = (text: string, y: number, h = 0.05, conf = 1, x = 0.08, w = 0.6): OCRLine => ({ text, confidence: conf, box: { x, y, width: w, height: h } });
 
@@ -310,32 +310,53 @@ describe('archive', () => {
 
 describe('autocapture', () => {
   const quad: Quad = [{ x: 0.1, y: 0.3 }, { x: 0.9, y: 0.3 }, { x: 0.9, y: 0.7 }, { x: 0.1, y: 0.7 }];
-  const f = (t: number, q: Quad | null = null, hash = '000000000000ffff', brightness = 0.5): FrameObservation => ({ quad: q, brightness, sharpness: 1, hash, t });
+  const sigA = Array.from({ length: 640 }, (_, i) => (i % 7 === 0 ? 50 : 1));
+  const sigA2 = sigA.map((v, i) => v + (i % 13 === 0 ? 3 : 0)); // 同じ名刺（少し揺れ）
+  const sigB = Array.from({ length: 640 }, (_, i) => (i % 5 === 0 ? 50 : 1)); // 別の名刺
+  const f = (t: number, q: Quad | null = null, signature: number[] | null = sigA, brightness = 0.5): FrameObservation => ({ quad: q, brightness, sharpness: 1, signature, t });
+  it('類似度', () => {
+    expect(similarity(sigA, sigA2)).toBeGreaterThan(0.8);
+    expect(similarity(sigA, sigB)).toBeLessThan(0.5);
+  });
   it('安定後に 1 回だけ撮影し、外して次の名刺で再び撮影', () => {
     const e = new AutoCaptureEngine();
     const caps: number[] = [];
     let t = 0;
-    for (; t < 2; t += 0.1) if (e.process(f(t, quad)).kind === 'capture') { caps.push(t); e.didCapture(t, '000000000000ffff'); }
+    for (; t < 2; t += 0.1) if (e.process(f(t, quad)).kind === 'capture') { caps.push(t); e.didCapture(t, sigA); }
     expect(caps.length).toBe(1);
     for (; t < 2.6; t += 0.1) e.process(f(t));
     let second = false;
-    for (; t < 4; t += 0.1) if (e.process(f(t, quad, 'f0f0f0f000000000')).kind === 'capture') { second = true; break; }
+    for (; t < 4; t += 0.1) if (e.process(f(t, quad, sigB)).kind === 'capture') { second = true; break; }
+    expect(second).toBe(true);
+  });
+  it('外さずに別の名刺に差し替えても撮影する', () => {
+    const e = new AutoCaptureEngine();
+    let t = 0;
+    for (; t < 1.5; t += 0.1) if (e.process(f(t, quad)).kind === 'capture') e.didCapture(t, sigA);
+    let second = false;
+    for (; t < 4; t += 0.1) if (e.process(f(t, quad, sigB)).kind === 'capture') { second = true; break; }
     expect(second).toBe(true);
   });
   it('同じ名刺をかざし直しても撮影しない', () => {
     const e = new AutoCaptureEngine();
     let t = 0;
-    for (; t < 1.5; t += 0.1) if (e.process(f(t, quad)).kind === 'capture') e.didCapture(t, '000000000000ffff');
+    for (; t < 1.5; t += 0.1) if (e.process(f(t, quad)).kind === 'capture') e.didCapture(t, sigA);
     for (; t < 2.2; t += 0.1) e.process(f(t));
     let again = false;
-    for (; t < 4; t += 0.1) if (e.process(f(t, quad, '000000000000fffe')).kind === 'capture') again = true;
+    for (; t < 4; t += 0.1) if (e.process(f(t, quad, sigA2)).kind === 'capture') again = true;
     expect(again).toBe(false);
   });
   it('暗いと撮影しない', () => {
     const e = new AutoCaptureEngine();
     let last;
-    for (let i = 0; i < 20; i++) { last = e.process(f(i * 0.1, quad, undefined, 0.05)); expect(last.kind).toBe('wait'); }
+    for (let i = 0; i < 20; i++) { last = e.process(f(i * 0.1, quad, sigA, 0.05)); expect(last.kind).toBe('wait'); }
     expect(last).toEqual({ kind: 'wait', guidance: 'tooDark' });
+  });
+  it('白い名刺（平均輝度が高い）でも撮影する', () => {
+    const e = new AutoCaptureEngine();
+    let cap = false;
+    for (let i = 0; i < 20; i++) if (e.process(f(i * 0.1, quad, sigA, 0.96)).kind === 'capture') cap = true;
+    expect(cap).toBe(true);
   });
   it('一時停止', () => {
     const e = new AutoCaptureEngine();
