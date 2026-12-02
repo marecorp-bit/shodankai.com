@@ -8,6 +8,21 @@ import { Icon } from './components';
 
 const ANALYZE_LONG_SIDE = 480;
 
+/** 写真から取り込む画像も長辺 2400px の JPEG にそろえる（読めない形式ならそのまま） */
+async function shrinkImage(file: Blob): Promise<Blob> {
+  try {
+    const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    const s = Math.min(1, 2400 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas');
+    c.width = Math.round(bmp.width * s); c.height = Math.round(bmp.height * s);
+    c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height);
+    bmp.close();
+    return (await new Promise<Blob | null>((r) => c.toBlob(r, 'image/jpeg', 0.9))) ?? file;
+  } catch {
+    return file;
+  }
+}
+
 /** スキャン画面：名刺をかざすだけで撮影・OCR・登録が連続で進む */
 export default function ScanPage() {
   const attachTo = useQueryParam('attach'); // 裏面を 1 枚だけ撮るモード
@@ -165,7 +180,7 @@ export default function ScanPage() {
 
   async function importFiles(files: FileList | null) {
     if (!files) return;
-    for (const f of Array.from(files)) await pipeline.enqueue(f, attachTo ? 'back' : 'front', attachTo ?? undefined);
+    for (const f of Array.from(files)) await pipeline.enqueue(await shrinkImage(f), attachTo ? 'back' : 'front', attachTo ?? undefined);
     if (attachTo) navigate(`/person/${attachTo}`);
   }
 

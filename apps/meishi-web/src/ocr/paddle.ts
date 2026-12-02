@@ -71,6 +71,20 @@ export class PaddleOCR {
     return lines;
   }
 
+  /**
+   * 指定した領域（正規化座標）を、余白を広げて読み直す（氏名・会社名の照合用）。
+   * 検出をやり直さず、切り出し方だけを変えて同じ文字列になるかを確かめる。
+   */
+  async reread(img: RGBAImage, box: { x: number; y: number; width: number; height: number }, pad = 0.25): Promise<string> {
+    const h = box.height * img.height;
+    const b: Box = {
+      x: box.x * img.width - h * pad, y: box.y * img.height - h * pad,
+      w: box.width * img.width + 2 * h * pad, h: h * (1 + 2 * pad), score: 1,
+    };
+    const { text } = await this.recognizeCrop(cropResize(img, clampBox(b, img.width, img.height), false));
+    return text.trim();
+  }
+
   // ---- 検出 ----
 
   async detect(img: RGBAImage): Promise<Box[]> {
@@ -198,33 +212,42 @@ export function resizeRGBA(img: RGBAImage, nw: number, nh: number): RGBAImage {
   return { data: out, width: nw, height: nh };
 }
 
-/** 行を切り出し、高さ 48px に合わせて認識モデルの入力（BGR, -1〜1）にする。縦書きは 90° 回転。 */
+/**
+ * 行を切り出し、高さ 48px に合わせて認識モデルの入力（BGR, -1〜1）にする。縦書きは 90° 回転。
+ * 縮小時は画素を間引かず、範囲内の平均（面積平均）を取る。間引くと「ャ」「ジ」の濁点など細い線が消えるため。
+ */
 function cropResize(img: RGBAImage, b: Box, vertical: boolean): { data: Float32Array; width: number } {
-  const bw = Math.max(1, Math.round(b.w)), bh = Math.max(1, Math.round(b.h));
+  const bw = Math.max(1, b.w), bh = Math.max(1, b.h);
   const srcW = vertical ? bh : bw, srcH = vertical ? bw : bh; // 回転後の大きさ
   const outW = Math.max(16, Math.min(3200, Math.ceil((REC_HEIGHT * srcW) / srcH)));
   const data = new Float32Array(3 * REC_HEIGHT * outW);
   const plane = REC_HEIGHT * outW;
+  const scale = srcH / REC_HEIGHT; // 出力 1 画素あたりの元画素数
+  const taps = Math.max(1, Math.min(4, Math.ceil(scale)));
+  const W = img.width, H = img.height, d = img.data;
+  const sample = (px: number, py: number, c: number) => {
+    // 双線形補間
+    const x = Math.min(W - 1, Math.max(0, px - 0.5)), y = Math.min(H - 1, Math.max(0, py - 0.5));
+    const x0 = Math.floor(x), y0 = Math.floor(y), x1 = Math.min(W - 1, x0 + 1), y1 = Math.min(H - 1, y0 + 1);
+    const fx = x - x0, fy = y - y0;
+    return (d[(y0 * W + x0) * 4 + c] * (1 - fx) + d[(y0 * W + x1) * 4 + c] * fx) * (1 - fy)
+      + (d[(y1 * W + x0) * 4 + c] * (1 - fx) + d[(y1 * W + x1) * 4 + c] * fx) * fy;
+  };
   for (let y = 0; y < REC_HEIGHT; y++) {
     for (let x = 0; x < outW; x++) {
-      // 回転後座標 (u, v) → 元画像座標
-      const u = ((x + 0.5) / outW) * srcW, v = ((y + 0.5) / REC_HEIGHT) * srcH;
-      let px: number, py: number;
-      if (vertical) {
-        // 反時計回り 90°: 縦書きの上→下 を 左→右 に
-        px = b.x + (bw - v);
-        py = b.y + u;
-      } else {
-        px = b.x + u;
-        py = b.y + v;
+      let r = 0, g = 0, bl = 0;
+      for (let ty = 0; ty < taps; ty++) for (let tx = 0; tx < taps; tx++) {
+        // 回転後座標 (u, v) → 元画像座標
+        const u = ((x + (tx + 0.5) / taps) / outW) * srcW, v = ((y + (ty + 0.5) / taps) / REC_HEIGHT) * srcH;
+        // 縦書きは反時計回り 90°（上→下 を 左→右 に）
+        const px = vertical ? b.x + (bw - v) : b.x + u;
+        const py = vertical ? b.y + u : b.y + v;
+        r += sample(px, py, 0); g += sample(px, py, 1); bl += sample(px, py, 2);
       }
-      const ix = Math.min(img.width - 1, Math.max(0, Math.floor(px)));
-      const iy = Math.min(img.height - 1, Math.max(0, Math.floor(py)));
-      const o = (iy * img.width + ix) * 4;
-      const i = y * outW + x;
-      data[i] = img.data[o + 2] / 127.5 - 1;
-      data[plane + i] = img.data[o + 1] / 127.5 - 1;
-      data[2 * plane + i] = img.data[o] / 127.5 - 1;
+      const n = taps * taps, i = y * outW + x;
+      data[i] = bl / n / 127.5 - 1;
+      data[plane + i] = g / n / 127.5 - 1;
+      data[2 * plane + i] = r / n / 127.5 - 1;
     }
   }
   return { data, width: outW };

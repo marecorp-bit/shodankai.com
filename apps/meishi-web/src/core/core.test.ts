@@ -148,6 +148,8 @@ describe('parser', () => {
     expect(splitGlued('営業本部第一営業部課長')).toEqual(['営業本部', '第一営業部', '課長']);
     expect(splitGlued('部長山田太郎')).toEqual(['部長', '山田太郎']);
     expect(splitGlued('山田太郎')).toEqual(['山田太郎']);
+    expect(splitGlued('購買部埼室長')).toEqual(['購買部', '室長']);
+    expect(splitGlued('営業部長')).toEqual(['営業部長']);
   });
 
   it('表裏の統合', () => {
@@ -158,6 +160,16 @@ describe('parser', () => {
     expect(m.emails).toEqual(['kato@sample.jp']);
     expect(m.phones).toEqual(['03-1111-2222']);
     expect(m.others).toContain('Daisuke Kato');
+  });
+
+  it('OCR の崩れ（郵便番号・メール）', () => {
+    const c = parseCard([L('株式会社サンプル', 0.05), L('加藤 亮', 0.3, 0.1), L('6786217東京都千代田区丸の内5-5-3', 0.8, 0.03), L('E-mail: ikeda@fu tabajp', 0.9, 0.03)]);
+    expect(c.postalCode).toBe('678-6217');
+    expect(c.address).toBe('東京都千代田区丸の内5-5-3');
+    expect(c.emails).toEqual(['ikeda@futaba.jp']);
+    const d = parseCard([L('株式会社サンプル', 0.05), L('加藤 亮', 0.3, 0.1), L('于325-0333愛知県名古屋市中村区名駅4-13-3', 0.8, 0.03), L('inoue@soleil.cojp', 0.9, 0.03)]);
+    expect(d.postalCode).toBe('325-0333');
+    expect(d.emails).toEqual(['inoue@soleil.co.jp']);
   });
 
   it('正規化', () => {

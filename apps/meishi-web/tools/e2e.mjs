@@ -67,6 +67,28 @@ await shot('06-review');
 const review = await page.$$eval('.row', (e) => e.map((x) => x.textContent?.replace(/\s+/g, ' ')).filter(Boolean));
 console.log('要確認:', review.join(' | '));
 
+step('重複の解決（既存データを更新）');
+await page.click('button.row:has-text("同一人物")');
+await page.waitForSelector('text=同一人物の可能性があります');
+await shot('06b-review-detail');
+await page.click('button:has-text("既存データを更新")');
+await page.waitForTimeout(1000);
+const countPeople = () => page.evaluate(() => new Promise((res) => { const r = indexedDB.open('meishi'); r.onsuccess = () => { const t = r.result.transaction('people').objectStore('people').getAll(); t.onsuccess = () => res(t.result.map((p) => `${p.name}:${p.status}`)); }; }));
+console.log('解決後の人物:', (await countPeople()).join(', '));
+
+step('編集（ふりがなと役職を修正）');
+await page.goto('http://localhost:4173/#/list');
+await page.click('.person-row:has-text("佐藤")');
+await page.click('button:has-text("編集")');
+await page.waitForSelector('text=ふりがな');
+await shot('06c-edit');
+await page.fill('label.field:has-text("ふりがな") input', 'さとう はなこ');
+await page.fill('label.field:has-text("役職") input', '主任技師');
+await page.click('button.btn:has-text("保存")');
+await page.waitForTimeout(800);
+await page.click('button:has-text("修正履歴")');
+console.log('修正履歴:', (await page.$$eval('.row', (e) => e.map((x) => x.textContent))).filter((t) => /変更前/.test(t)).join(' | '));
+
 step('会社一覧');
 await page.goto('http://localhost:4173/#/companies');
 await page.waitForTimeout(600);

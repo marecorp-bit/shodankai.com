@@ -5,6 +5,10 @@ import type { OCRLine } from './types';
 import { type ParsedCard, type CardField, FIELD_LABELS, hasCompanyMarker, domesticDigits } from './parser';
 import { comparisonKey, isKanji, isAsciiLetter } from './text';
 import { prefectures } from './lexicon';
+import { isCommonJapaneseKanji } from './jisKanji';
+
+/** 日本語で通常使わない漢字（簡体字など OCR の誤読でよく出るもの） */
+const unusualKanji = (s: string) => [...s].filter((c) => /[\u4e00-\u9fff]/.test(c) && !isCommonJapaneseKanji(c));
 
 export type Severity = 'error' | 'warning';
 export interface QualityIssue { field?: CardField; message: string; severity: Severity }
@@ -65,6 +69,8 @@ export function assess(card: ParsedCard, lines: OCRLine[], policy: QualityPolicy
     const c = card.confidences.name;
     if (c !== undefined && c < policy.minKeyFieldConfidence) add('name', '氏名の認識信頼度が低いです', 'error');
     if (![...card.name].some(isKanji) && ![...card.name].some(isAsciiLetter)) add('name', '氏名がかなのみです（読み仮名の誤認の可能性）', 'warning');
+    const odd = unusualKanji(card.name);
+    if (odd.length) add('name', `氏名に日本語で通常使わない文字があります（誤読の可能性）: ${odd.join('')}`, 'error');
   }
 
   // 会社名
@@ -74,6 +80,8 @@ export function assess(card: ParsedCard, lines: OCRLine[], policy: QualityPolicy
     const c = card.confidences.company;
     if (c !== undefined && c < policy.minKeyFieldConfidence) add('company', '会社名の認識信頼度が低いです', 'error');
     if (!hasCompanyMarker(card.company).strong) add('company', '法人格が見つからないため会社名の判定が不確実です', 'warning');
+    const odd = unusualKanji(card.company);
+    if (odd.length) add('company', `会社名に日本語で通常使わない文字があります（誤読の可能性）: ${odd.join('')}`, 'error');
   }
   if (card.name && comparisonKey(card.name) === comparisonKey(card.company)) add('name', '氏名と会社名が同一です', 'error');
 

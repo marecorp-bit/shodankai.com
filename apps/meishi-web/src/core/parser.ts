@@ -7,7 +7,8 @@
 
 import type { OCRLine, OCRRect } from './types';
 import * as L from './lexicon';
-import { normalizeLine, normalizeDashesBetweenDigits, digits, isKanji, isJapanese, isKanaOnly } from './text';
+import { isCommonJapaneseKanji } from './jisKanji';
+import { normalizeLine, normalizeDashesBetweenDigits, digits, isKanji, isKana, isJapanese, isKanaOnly } from './text';
 
 export type CardField =
   | 'name' | 'nameKana' | 'company' | 'companyKana' | 'department' | 'title'
@@ -62,7 +63,7 @@ const EMAIL_RE = /[A-Za-z0-9._%+\-]+\s?@\s?[A-Za-z0-9\-]+(?:\s?\.\s?[A-Za-z0-9\-
 const URL_RE = /(?:https?:\/\/)?(?:www\.)?[A-Za-z0-9][A-Za-z0-9\-]*(?:\.[A-Za-z0-9\-]+)*\.(?:co\.jp|or\.jp|ne\.jp|ac\.jp|go\.jp|lg\.jp|ed\.jp|gr\.jp|com|jp|net|org|biz|info|io|co|tokyo|shop|site|me|us|uk|asia|online|tech|design|ai|app|dev|store|work|link|xyz)(?![A-Za-z0-9\-])(?:\/[^\s]*)?/gi;
 const PHONE_RE = /(?<![\d])(?:\+\s?81[\s\-.]?\(?0?\)?[\s\-.]?\d{1,4}|\(?0\d{1,4}\)?)[\s\-.]?\d{1,4}[\s\-.]?\d{3,4}(?![\d])/g;
 // 〒 は OCR で「テ」「T」「干」と読まれることがある
-const POSTAL_RE = /(?:〒|〶|干|テ|T)\s?(\d{3})\s?-\s?(\d{4})(?![\d\-])|〒\s?(\d{3})(\d{4})(?![\d\-])|^(\d{3})-(\d{4})(?![\d\-])/;
+const POSTAL_RE = /(?:〒|〶|干|于|亍|テ|T)\s?(\d{3})\s?-\s?(\d{4})(?![\d\-])|〒\s?(\d{3})(\d{4})(?![\d\-])|^(\d{3})-(\d{4})(?![\d\-])|^(\d{3})(\d{4})(?=\s?[\u4e00-\u9fff])/;
 
 function allMatches(re: RegExp, text: string): { start: number; end: number; text: string }[] {
   const out: { start: number; end: number; text: string }[] = [];
@@ -250,6 +251,16 @@ export function splitGlued(token: string): string[] {
       if (deptWithSuffix(rest) && !(isTitleToken(token) && [...rest].length <= 2)) return [...splitGlued(rest), title];
     }
   }
+  // 部署と役職の間（全角スペースの位置）に OCR が 1 文字のゴミを入れた場合：「購買部埼室長」→［購買部, 室長］
+  for (const title of TITLES_BY_LENGTH) {
+    if (token.endsWith(title) && token.length > title.length + 2) {
+      const rest = token.slice(0, -title.length);
+      const dept = rest.slice(0, -1);
+      if (deptWithSuffix(dept) && !deptWithSuffix(rest) && isKanji(rest.slice(-1))) return [...splitGlued(dept), title];
+    }
+    // 役職の前に 1 文字のゴミ：「阝係長」→「係長」
+    if (token.length === title.length + 1 && token.endsWith(title) && !isKana(token[0]) && !isCommonJapaneseKanji(token[0])) return [title];
+  }
   if (isTitleToken(token)) return [token];
   // 先頭の役職＋氏名（「部長山田太郎」）
   for (const title of TITLES_BY_LENGTH) {
@@ -316,7 +327,7 @@ export function mergeRowFragments(lines: OCRLine[], aspect = 91 / 55): OCRLine[]
 
 export function parseCard(lines: OCRLine[], aspect = 91 / 55): ParsedCard {
   const card = emptyCard();
-  const work: WorkLine[] = mergeRowFragments(lines, aspect)
+  const work: WorkLine[] = mergeRowFragments(lines.filter((l) => !(l.confidence < 0.3 && l.text.trim().length <= 2)), aspect)
     .map((l) => ({ text: normalizeLine(l.text), conf: l.confidence, box: l.box, consumed: false }))
     .filter((l) => l.text)
     .sort((a, b) => {
@@ -341,6 +352,11 @@ function extractContacts(work: WorkLine[], card: ParsedCard) {
     let text = line.text.replace(/\(at\)|\[at\]/g, '@');
     const conf = line.conf;
 
+    // メールアドレス内に OCR が入れた空白を除く（「ikeda@fu taba.jp」）
+    text = text.replace(/([A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+(?: [A-Za-z0-9.\-]+)+)/g, (m) => (/@[A-Za-z0-9.\-]+(?:jp|com|net|org)$/i.test(m.replace(/ /g, '')) ? m.replace(/ /g, '') : m));
+    text = text.replace(/@([A-Za-z0-9.\-]+?)\.?(co|ne|or|ac|go|lg|ed|gr)\.?jp\b/g, '@$1.$2.jp');
+    // ドメインにドットが 1 つも無い場合、末尾の jp / com の前に補う（「@futabajp」→「@futaba.jp」）
+    text = text.replace(/@([A-Za-z0-9\-]{2,}?)(jp|com|net)\b/g, (m, d: string, tld: string) => (d.includes('.') ? m : `@${d}.${tld}`));
     const emails = allMatches(EMAIL_RE, text);
     for (const m of emails) { appendUnique(card.emails, m.text.replace(/\s/g, '')); minConf(card, 'email', conf); }
     text = replaceRanges(text, emails);
@@ -353,6 +369,7 @@ function extractContacts(work: WorkLine[], card: ParsedCard) {
     const pm = POSTAL_RE.exec(text);
     if (pm) {
       const g = pm.slice(1).filter((x) => x !== undefined);
+      // (8 つのグループのうち値があるのは 2 つ)
       if (g.length === 2 && !card.postalCode) {
         card.postalCode = `${g[0]}-${g[1]}`;
         card.confidences.postalCode = conf;

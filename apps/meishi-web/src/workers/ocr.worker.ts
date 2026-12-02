@@ -19,7 +19,7 @@ function getOCR(): Promise<PaddleOCR> {
       const [det, rec, keys] = await Promise.all([
         ort.InferenceSession.create(base + 'models/det.onnx', { executionProviders: ['wasm'] }),
         ort.InferenceSession.create(base + 'models/rec.onnx', { executionProviders: ['wasm'] }),
-        fetch(base + 'models/keys.txt').then((r) => r.text()),
+        fetch(base + 'models/keys.txt').then((r) => { if (!r.ok) throw new Error(`keys.txt: HTTP ${r.status}`); return r.text(); }),
       ]);
       return new PaddleOCR(ort as never, det as never, rec as never, PaddleOCR.parseKeys(keys));
     })();
@@ -108,7 +108,8 @@ self.onmessage = async (e: MessageEvent) => {
       const ocr = await getOCR();
       const img = await decode(msg.blob as Blob);
       const t0 = performance.now();
-      const r = await processCardImage(img, (i) => ocr.recognize(i), msg.policy as QualityPolicy, msg.retry as boolean, msg.hintQuad as Quad | null);
+      const r = await processCardImage(img, (i) => ocr.recognize(i), msg.policy as QualityPolicy, msg.retry as boolean, msg.hintQuad as Quad | null,
+        (i, box) => ocr.reread(i, box));
       const processedBlob = await encode(r.processed);
       (self as unknown as Worker).postMessage({
         type: 'done', id: msg.id,

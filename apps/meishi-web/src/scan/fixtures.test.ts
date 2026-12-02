@@ -34,7 +34,7 @@ describe('合成名刺画像の通しテスト', () => {
     for (const id of Object.keys(answers)) {
       const img = await load(id + '.jpg');
       const t0 = Date.now();
-      const r = await processCardImage(img, (i) => ocr.recognize(i), DEFAULT_POLICY);
+      const r = await processCardImage(img, (i) => ocr.recognize(i), DEFAULT_POLICY, true, null, (i, b) => ocr.reread(i, b));
       const c = r.chosen.card, a = answers[id];
       const nameOK = comparisonKey(c.name) === comparisonKey(a.name);
       const companyOK = c.company === a.company;

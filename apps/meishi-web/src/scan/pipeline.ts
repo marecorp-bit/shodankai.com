@@ -90,11 +90,17 @@ class Pipeline {
       const job = this.queue.shift()!;
       this.current = job;
       this.emit();
-      try {
-        await this.run(job);
-      } catch (e) {
-        // 処理に失敗しても画像は保存済み。要確認に回す。
-        await this.markFailed(job, `処理中にエラーが発生しました: ${(e as Error).message}`);
+      // 一時的なエラー（モデルの読み込み中など）は間を空けて 2 回まで再試行する
+      for (let attempt = 1; ; attempt++) {
+        try {
+          await this.run(job);
+          break;
+        } catch (e) {
+          if (attempt < 3) { await new Promise((r) => setTimeout(r, 1500 * attempt)); continue; }
+          // それでも失敗したら、画像は保存済みのまま要確認（読み取り失敗）に回す
+          await this.markFailed(job, `処理中にエラーが発生しました: ${(e as Error).message}`);
+          break;
+        }
       }
       this.current = null;
       this.emit();
