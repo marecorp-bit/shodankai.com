@@ -27,7 +27,7 @@ for (const f of process.argv.slice(2)) {
     cc: form ? e.cc.length === 0 : e.cc.join() === "k.sunago@withmare.jp",
     att: form ? e.attachments.length === 0 : e.attachments.join() === "tanaroku-uriba",
     attSentence: form || e.body.includes("資料（PDF）を添付"),
-    sig: e.body.includes("代表 松山") && e.body.includes("https://withmare.jp/") && e.body.includes("以後ご連絡はいたしません"),
+    sig: /\nMARE 松山\n/.test(e.body) && !e.body.includes("代表 松山") && e.body.includes("https://withmare.jp/") && e.body.includes("以後ご連絡はいたしません"),
     selfOK: !/: NG/.test(raw),
   };
   const ok = Object.values(r).every(Boolean); if (!ok) bad++;
