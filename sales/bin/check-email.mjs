@@ -18,6 +18,7 @@ for (const f of process.argv.slice(2)) {
   const tanaroku = /タナロク売場/.test(e.body);
   const r = {
     case: !tanaroku || e.body.includes(CASE),
+    noHeisha: !e.body.includes("弊社"),
     noOldName: !e.body.includes("売場ノート"),
     noUniqloTieup: !/ユニクロ[^。]*(提携|公認|搭載|と同じ仕組み|推奨値)/.test(e.body),
     line: e.body.includes("https://line.me/R/ti/p/@324eahss"),
