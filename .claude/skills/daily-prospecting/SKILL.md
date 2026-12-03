@@ -39,7 +39,7 @@ description: MARE営業の毎朝ルーティン。営業先候補から5社を�
 3. sales-strategist を呼ぶ（入力ファイルは絶対パスで）。
 4. 判定:
    - D（営業お断り・公開メール無し・不適合）→ メールは作らない。pipeline に登録し `set-status <id> on_hold --note 理由`。
-   - A/B/C → email-writer を呼ぶ。保存先 `$D/data/emails/<id>-initial-YYYYMMDD.md`。タナロク売場提案では mare-services.md の現行の承認済み導入事例（富山県の水産加工会社様）の文言をそのまま使うこと（旧称「売場ノート」禁止）、屋号は「MARE」（株式会社を付けない）と明記。
+   - A/B/C → email-writer を呼ぶ。保存先 `$D/data/emails/<id>-initial-YYYYMMDD.md`。タナロク売場提案では mare-services.md の現行の承認済み導入事例（カネツル砂子商店様）の文言をそのまま使うこと（旧称「売場ノート」禁止）、屋号は「MARE」（株式会社を付けない）と明記。
 5. 機械チェック（`node $S/sales/bin/check-email.mjs <文面ファイル>` が全項目OK）: 自己チェック全項目OK／宛先が調査結果の `contact.emails`（公式サイトで確認できたもの）に含まれる／`check-dup` で接触済みでない。満たさなければ下書きを作らず理由を報告。
 6. 下書き保存: `mcp__Gmail__create_draft`（to は1件、cc は文面ファイルの `cc`＝固定 CC、本文は文面ファイルの本文そのまま、htmlBody・署名追加なし）。
    初回メールは資料を必ず添付: `node $S/sales/bin/attachments.mjs ref tanaroku-uriba` の出力をそのまま `attachments` に渡す。
