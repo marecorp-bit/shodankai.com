@@ -22,7 +22,7 @@ for (const f of process.argv.slice(2)) {
     noOldName: !e.body.includes("売場ノート"),
     noUniqloTieup: !/ユニクロ[^。]*(提携|公認|搭載|と同じ仕組み|推奨値)/.test(e.body),
     line: e.body.includes("https://line.me/R/ti/p/@324eahss"),
-    demo: e.body.includes("https://demo.uriba.tanaroku.com/demo") && e.body.includes("https://demo.tanaroku.com/inventory/history") && e.body.includes("「タナロク在庫」"),
+    demo: e.body.includes("https://demo.uriba.tanaroku.com/demo") && e.body.includes("https://demo.tanaroku.com/demo") && e.body.includes("「タナロク在庫」"),
     noKK: !/株式会社\s*MARE/.test(e.body), noPH: !/\{\{|【要記入】|TODO|〇〇/.test(e.subject + e.body),
     toOK: form || (c.contact?.emails || []).map((x) => x.toLowerCase()).includes(e.to.toLowerCase()),
     cc: form ? e.cc.length === 0 : e.cc.join() === "k.sunago@withmare.jp",
