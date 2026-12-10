@@ -21,14 +21,19 @@ for (const f of process.argv.slice(2)) {
     noHeisha: !e.body.includes("弊社"),
     noOldName: !e.body.includes("売場ノート"),
     noUniqloTieup: !/ユニクロ[^。]*(提携|公認|搭載|と同じ仕組み|推奨値)/.test(e.body),
-    line: e.body.includes("https://line.me/R/ti/p/@324eahss"),
-    demo: e.body.includes("https://demo.uriba.tanaroku.com/demo") && e.body.includes("https://demo.tanaroku.com/demo") && e.body.includes("「タナロク在庫」"),
+    // メールは Gmail コネクタが本文の URL・ドメインを Google の転送用 URL に書き換えるため（2026-12-10 確認）、
+    // URL は本文に書かず、添付 PDF の最後のページ（デモ・LINE・Web のリンクと QR）へ案内する。フォーム文面は従来どおり URL を書く。
+    line: form ? e.body.includes("https://line.me/R/ti/p/@324eahss") : e.body.includes("LINE でのご相談も、同じページから承っております。"),
+    demo: e.body.includes("「タナロク在庫」") && (form
+      ? e.body.includes("https://demo.uriba.tanaroku.com/demo") && e.body.includes("https://demo.tanaroku.com/demo")
+      : e.body.includes("資料の最後のページから、タナロク売場・タナロク在庫とも実際の画面を架空のデータでお試しいただけます")),
+    noUrlInMail: form || !/https?:\/\/|www\.|\b[a-z0-9-]+\.(?:com|jp|net|co\.jp|me)\b/i.test(e.body.replace(/[\w.+-]+@[\w.-]+/g, "")),
     noKK: !/株式会社\s*MARE/.test(e.body), noPH: !/\{\{|【要記入】|TODO|〇〇/.test(e.subject + e.body),
     toOK: form || (c.contact?.emails || []).map((x) => x.toLowerCase()).includes(e.to.toLowerCase()),
     cc: form ? e.cc.length === 0 : e.cc.join() === "k.sunago@withmare.jp",
     att: form ? e.attachments.length === 0 : e.attachments.join() === "tanaroku-uriba",
     attSentence: form || e.body.includes("資料（PDF）を添付"),
-    sig: /\nMARE 松山\n/.test(e.body) && !e.body.includes("代表 松山") && e.body.includes("https://withmare.jp/") && e.body.includes("以後ご連絡はいたしません"),
+    sig: /\nMARE 松山\n/.test(e.body) && !e.body.includes("代表 松山") && (form ? e.body.includes("https://withmare.jp/") : !e.body.includes("withmare.jp/")) && e.body.includes("以後ご連絡はいたしません"),
     selfOK: !/: NG/.test(raw),
   };
   const ok = Object.values(r).every(Boolean); if (!ok) bad++;
