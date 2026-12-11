@@ -24,6 +24,7 @@ for (const f of process.argv.slice(2)) {
   if (missingTpl.length) console.error(`[${e.company_id}] 型の文が見つかりません:\n  ` + missingTpl.join("\n  "));
   const r = {
     template: missingTpl.length === 0,
+    subject: !useTpl || /^.+様の.+の売場の管理について、情報交換のお願い$/.test(e.subject),
     noBracket: !/[【】]/.test(e.body),
     case: !tanaroku || useTpl || e.body.includes(CASE),
     noHeisha: !e.body.includes("弊社"),
