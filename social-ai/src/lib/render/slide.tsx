@@ -53,8 +53,8 @@ export function SlideImage({ spec }: { spec: SlideSpec }) {
       <div style={{ display: "flex", flexDirection: "column", flexGrow: 1, justifyContent: "center", padding: `0 ${pad}px 40px` }}>
         {s.kind === "quote" && <div style={{ display: "flex", fontSize: 200, lineHeight: 1, fontWeight: 900, color: c.accent, marginBottom: -40 }}>“</div>}
         <div style={{ display: "flex", width: 96, height: 10, backgroundColor: dark ? c.highlight : c.accent, marginBottom: 44 }} />
-        <div style={{ display: "flex", fontSize: s.kind === "cover" ? 80 : s.kind === "cta" ? 64 : 62, fontWeight: 900, lineHeight: 1.38, color: dark ? "#FFFFFF" : c.primary }}>{s.heading}</div>
-        {s.body ? <div style={{ display: "flex", fontSize: s.kind === "cover" ? 36 : 38, fontWeight: 400, lineHeight: 1.8, marginTop: 48, color: dark ? sub : c.text }}>{s.body}</div> : null}
+        <div style={{ display: "flex", fontSize: s.kind === "cover" ? 80 : s.kind === "cta" ? 64 : 62, fontWeight: 900, lineHeight: 1.38, whiteSpace: "pre-wrap", color: dark ? "#FFFFFF" : c.primary }}>{s.heading}</div>
+        {s.body ? <div style={{ display: "flex", fontSize: s.kind === "cover" ? 36 : 38, fontWeight: 400, lineHeight: 1.8, marginTop: 48, whiteSpace: "pre-wrap", color: dark ? sub : c.text }}>{s.body}</div> : null}
         {s.bullets?.length ? (
           <div style={{ display: "flex", flexDirection: "column", marginTop: 56, gap: 30 }}>
             {s.bullets.map((b, i) => (

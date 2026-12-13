@@ -24,8 +24,8 @@ export function SlideEditor({ initial }: { initial: Slide[] }) {
               <button type="button" className="btn btn-danger btn-sm" onClick={() => setSlides(slides.filter((_, j) => j !== i))}>削除</button>
             </span>
           </div>
-          <label>見出し（{[...s.heading].length}/28）</label>
-          <input value={s.heading} onChange={(e) => upd(i, { heading: e.target.value })} />
+          <label>見出し（{[...s.heading.replace(/\n/g, "")].length}/28・改行で行を分けられます）</label>
+          <textarea value={s.heading} onChange={(e) => upd(i, { heading: e.target.value })} style={{ minHeight: 44 }} />
           <label>本文（{[...(s.body ?? "")].length}/120）</label>
           <textarea value={s.body} onChange={(e) => upd(i, { body: e.target.value })} style={{ minHeight: 60 }} />
           <label>箇条書き（1行1項目）</label>

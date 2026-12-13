@@ -39,7 +39,8 @@ export function ruleCheck(post: Pick<Post, "title" | "format" | "slides" | "capt
 
   post.slides.forEach((s, i) => {
     const field = `スライド${i + 1}`;
-    if ([...s.heading].length > 28) f.push({ severity: "warning", field, excerpt: s.heading, issue: `見出しが${[...s.heading].length}文字です（目安28文字以内）` });
+    const hl = [...s.heading.replace(/\n/g, "")].length;
+    if (hl > 28) f.push({ severity: "warning", field, excerpt: s.heading, issue: `見出しが${hl}文字です（目安28文字以内）` });
     if ([...(s.body ?? "")].length > 120) f.push({ severity: "warning", field, issue: `本文が${[...s.body].length}文字です（目安120文字以内）` });
     if ((s.bullets?.length ?? 0) > 5) f.push({ severity: "warning", field, issue: "箇条書きが6項目以上あります（読みにくい）" });
     const all = [s.heading, s.body, ...(s.bullets ?? []), s.note ?? ""].join("");
