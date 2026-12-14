@@ -103,6 +103,11 @@ export async function seedIfEmpty(d: D) {
     ["posts_per_week", 4],
     ["claude_model", process.env.CLAUDE_MODEL || "claude-opus-5-5"],
     ["use_ai_backgrounds", false],
+    ["autopilot_enabled", false],          // 自動運用（cron）のマスタースイッチ
+    ["auto_schedule_on_approval", true],   // 人が承認したら予定日の公開時刻で自動予約
+    ["publish_time", "19:00"],             // 日本時間
+    ["daily_produce_limit", 2],            // 1日に自動制作する投稿数の上限
+    ["produce_days_ahead", 3],             // 予定日の何日前から制作するか
   ];
   for (const [k, v] of settings) {
     await d.query("insert into public.system_settings(org_id, key, value) values ($1,$2,$3::jsonb)", [org.id, k, JSON.stringify(v)]);

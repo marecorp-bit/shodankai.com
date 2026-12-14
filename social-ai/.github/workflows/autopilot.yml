@@ -1,0 +1,32 @@
+# MARE Social AI 自動運用（定期実行）
+# リポジトリの Secrets に APP_URL（例 https://mare-social-ai.vercel.app）と CRON_SECRET を設定すると動きます。
+# 公開されるのは管理画面で人が承認した投稿だけです。
+name: autopilot
+on:
+  schedule:
+    - cron: "*/15 * * * *"   # 予約投稿の公開
+    - cron: "10 22 * * *"    # 毎日 7:10 JST 投稿制作・承認依頼
+    - cron: "10 1 * * 4"     # 木曜 10:10 JST 来週の企画
+    - cron: "20 3 * * *"     # 毎日 12:20 JST トークン更新・接続確認
+  workflow_dispatch:
+    inputs:
+      job: { description: "weekly / daily / publish / token", required: true, default: publish }
+concurrency: { group: autopilot-${{ github.event.schedule || inputs.job }}, cancel-in-progress: false }
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: call
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          SCHEDULE: ${{ github.event.schedule }}
+          INPUT_JOB: ${{ inputs.job }}
+        run: |
+          if [ -z "$APP_URL" ] || [ -z "$CRON_SECRET" ]; then echo "APP_URL / CRON_SECRET 未設定のためスキップ"; exit 0; fi
+          case "$SCHEDULE" in
+            "*/15 * * * *") JOB=publish ;; "10 22 * * *") JOB=daily ;; "10 1 * * 4") JOB=weekly ;; "20 3 * * *") JOB=token ;; *) JOB="$INPUT_JOB" ;;
+          esac
+          echo "job=$JOB"
+          curl -sS --fail-with-body --max-time 300 -X POST -H "Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron/$JOB"

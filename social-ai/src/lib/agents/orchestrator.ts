@@ -13,6 +13,10 @@ async function aiBackgroundEnabled(ctx: Ctx) {
   const s = await one<{ value: boolean }>("select value from public.system_settings where org_id=$1 and key='use_ai_backgrounds'", [ctx.orgId]);
   return s?.value === true;
 }
+export async function setting<T>(ctx: Ctx, key: string, fallback: T): Promise<T> {
+  const s = await one<{ value: T }>("select value from public.system_settings where org_id=$1 and key=$2", [ctx.orgId, key]);
+  return s ? s.value : fallback;
+}
 async function notify(ctx: Ctx, kind: string, title: string, body: string, link: string) {
   await q("insert into public.notifications(org_id, kind, title, body, link) values ($1,$2,$3,$4,$5)", [ctx.orgId, kind, title, body, link]);
 }
@@ -135,7 +139,9 @@ export async function runChecks(ctx: Ctx, postId: string) {
 }
 
 export async function rerender(ctx: Ctx, postId: string, aiBackground: boolean) {
-  return runCreative(ctx, (await getPost(ctx, postId))!, { workflowRunId: newWorkflowId(), aiBackground });
+  const post = (await getPost(ctx, postId))!;
+  if (["scheduled", "published"].includes(post.status)) throw new Error("予約済み・公開済みの投稿の画像は変更できません。予約を取り消してから操作してください");
+  return runCreative(ctx, post, { workflowRunId: newWorkflowId(), aiBackground });
 }
 
 // ───────────── 承認 ─────────────
@@ -157,8 +163,36 @@ export async function decide(ctx: Ctx, postId: string, action: "approved" | "rej
   await q(`insert into public.content_approvals(org_id, post_id, post_version, action, comment, content_hash, actor_id, actor_name)
            values ($1,$2,$3,$4,$5,$6,$7,$8)`,
     [ctx.orgId, postId, post.version, action, (comment || (manualConfirm ? "AIチェック未実施分は人が確認済み" : "")) || null, hash, ctx.userId, ctx.userName]);
-  if (action === "approved") await q("update public.content_posts set status='approved', content_hash=$3 where org_id=$1 and id=$2", [ctx.orgId, postId, hash]);
-  else await setStatus(ctx, postId, action === "rejected" ? "rejected" : "needs_revision");
+  if (action === "approved") {
+    await q("update public.content_posts set status='approved', content_hash=$3 where org_id=$1 and id=$2", [ctx.orgId, postId, hash]);
+    // 自動予約：承認（人の操作）後に、企画の予定日の公開時刻で予約する
+    if (await setting(ctx, "auto_schedule_on_approval", true)) {
+      const at = await autoSlot(ctx, post.idea_id);
+      await schedulePost(ctx, postId, at.toISOString());
+      return { scheduledAt: at };
+    }
+  } else await setStatus(ctx, postId, action === "rejected" ? "rejected" : "needs_revision");
+  return {};
+}
+
+/** 公開時刻（日本時間 publish_time）を企画の予定日に設定。過ぎていれば翌日以降の空いている日 */
+async function autoSlot(ctx: Ctx, ideaId: string | null) {
+  const [hh, mm] = String(await setting(ctx, "publish_time", "19:00")).split(":").map(Number);
+  const idea = ideaId ? await one<{ d: string }>("select to_char(planned_date, 'YYYY-MM-DD') d from public.content_ideas where id=$1", [ideaId]) : null;
+  const jst = (ymd: string) => new Date(`${ymd}T${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}:00+09:00`);
+  const minAt = Date.now() + 30 * 60e3; // 承認から最低30分は空ける（取り消しの猶予）
+  let at = idea?.d ? jst(idea.d) : new Date(0);
+  const taken = new Set((await q<{ d: string }>(
+    "select to_char(scheduled_at at time zone 'Asia/Tokyo', 'YYYY-MM-DD') d from public.publishing_schedules where org_id=$1 and status in ('scheduled','publishing','published') and scheduled_at > now() - interval '1 day'", [ctx.orgId])).map((r) => r.d));
+  if (at.getTime() < minAt || (idea?.d && taken.has(idea.d))) {
+    const today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+    for (let i = 0; i < 30; i++) {
+      const d = new Date(Date.parse(today) + i * 86400e3).toISOString().slice(0, 10);
+      const c = jst(d);
+      if (c.getTime() >= minAt && !taken.has(d)) { at = c; break; }
+    }
+  }
+  return at;
 }
 
 /** 差し戻し内容を AI で反映 → チェック → 合格なら再度承認依頼 */
@@ -172,7 +206,7 @@ export async function applyRevision(ctx: Ctx, postId: string) {
   if (checks.every((c) => c.passed)) await requestApproval(ctx, postId);
 }
 
-// ───────────── 投稿予約（Phase 2: 公開処理は未接続） ─────────────
+// ───────────── 投稿予約（公開は K 投稿エージェント = lib/publisher.ts が cron で実行） ─────────────
 export async function schedulePost(ctx: Ctx, postId: string, at: string) {
   const post = (await getPost(ctx, postId))!;
   if (post.status !== "approved") throw new Error("承認済みの投稿のみ予約できます");
@@ -182,13 +216,13 @@ export async function schedulePost(ctx: Ctx, postId: string, at: string) {
      values ($1,$2,(select id from public.instagram_accounts where org_id=$1 limit 1),$3,$4) returning id`,
     [ctx.orgId, postId, new Date(at).toISOString(), post.content_hash]);
   await setStatus(ctx, postId, "scheduled");
-  await q("insert into public.publishing_logs(org_id, schedule_id, post_id, level, message) values ($1,$2,$3,'warn',$4)",
-    [ctx.orgId, s!.id, postId, "予約を登録しました。Instagram API 未接続のため、予約時刻になっても自動公開は行われません（Phase 2）"]);
+  await q("insert into public.publishing_logs(org_id, schedule_id, post_id, level, message) values ($1,$2,$3,'info',$4)",
+    [ctx.orgId, s!.id, postId, `予約を登録しました（${new Date(at).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo" })}）`]);
 }
 
 export async function cancelSchedule(ctx: Ctx, scheduleId: string) {
-  const s = await one<{ post_id: string }>("update public.publishing_schedules set status='canceled' where org_id=$1 and id=$2 and status='scheduled' returning post_id", [ctx.orgId, scheduleId]);
+  const s = await one<{ post_id: string }>("update public.publishing_schedules set status='canceled' where org_id=$1 and id=$2 and status in ('scheduled','failed') returning post_id", [ctx.orgId, scheduleId]);
   if (!s) throw new Error("取り消せる予約がありません");
-  await setStatus(ctx, s.post_id, "approved");
+  await q("update public.content_posts set status='approved' where org_id=$1 and id=$2", [ctx.orgId, s.post_id]);
   await q("insert into public.publishing_logs(org_id, schedule_id, post_id, level, message) values ($1,$2,$3,'info','予約を取り消しました')", [ctx.orgId, scheduleId, s.post_id]);
 }

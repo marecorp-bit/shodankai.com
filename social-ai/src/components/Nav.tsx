@@ -11,6 +11,7 @@ const ITEMS = [
   { href: "/content", label: "コンテンツ制作", icon: "▣" },
   { href: "/approvals", label: "承認管理", icon: "✓", badge: true },
   { href: "/publishing", label: "投稿管理", icon: "↗" },
+  { href: "/instagram", label: "Instagram・自動運用", icon: "◉" },
   { href: "/analytics", label: "分析レポート", icon: "◔" },
   { href: "/brand", label: "ブランド設定", icon: "◇" },
 ];

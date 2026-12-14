@@ -7,6 +7,10 @@ import * as O from "@/lib/agents/orchestrator";
 import { runCompetitorResearch, runTrendResearch } from "@/lib/agents/research";
 import { runStrategy, runPlanner } from "@/lib/agents/planning";
 import type { Slide } from "@/lib/posts";
+import * as IG from "@/lib/instagram";
+import { retrySchedule } from "@/lib/publisher";
+import { runJob, JOBS, type Job } from "@/lib/autopilot";
+import { lineNotify } from "@/lib/line";
 
 const s = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const lines = (v: string) => v.split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
@@ -146,8 +150,8 @@ export async function decideAction(f: FormData) {
   const id = s(f, "id");
   await act(s(f, "back") || "/approvals", async () => {
     const action = s(f, "action") as "approved" | "rejected" | "revision_requested";
-    await O.decide(await getCtx(), id, action, s(f, "comment"), s(f, "manual_confirm") === "on");
-    return action === "approved" ? "承認しました" : action === "rejected" ? "却下しました" : "差し戻しました";
+    const r = await O.decide(await getCtx(), id, action, s(f, "comment"), s(f, "manual_confirm") === "on");
+    return action === "approved" ? (r.scheduledAt ? `承認しました。${r.scheduledAt.toLocaleString("ja-JP", { timeZone: "Asia/Tokyo", month: "numeric", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit" })} に自動公開を予約しました（投稿管理で取り消せます）` : "承認しました") : action === "rejected" ? "却下しました" : "差し戻しました";
   });
 }
 export async function applyRevisionAction(f: FormData) {
@@ -160,11 +164,56 @@ export async function scheduleAction(f: FormData) {
   await act("/publishing", async () => {
     const at = s(f, "at"); if (!at) throw new Error("日時を指定してください");
     await O.schedulePost(await getCtx(), s(f, "id"), `${at}:00+09:00`);
-    return "予約を登録しました（Instagram 未接続のため自動公開はされません）";
+    return "予約を登録しました";
   });
 }
 export async function cancelScheduleAction(f: FormData) {
   await act("/publishing", async () => { await O.cancelSchedule(await getCtx(), s(f, "id")); return "予約を取り消しました"; });
+}
+
+export async function retryScheduleAction(f: FormData) {
+  await act("/publishing", async () => { await retrySchedule(await getCtx(), s(f, "id")); return "再試行を登録しました（次回の公開ジョブで実行）"; });
+}
+
+// ───── Instagram 接続・自動運用 ─────
+export async function connectInstagramAction(f: FormData) {
+  await act("/instagram", async () => { const m = await IG.connect(await getCtx(), s(f, "token")); return `@${m.username} と接続しました`; });
+}
+export async function checkInstagramAction() {
+  await act("/instagram", async () => { const m = await IG.check(await getCtx()); return `接続OK: @${m.username}（${m.account_type ?? "種別不明"}）`; });
+}
+export async function disconnectInstagramAction() {
+  await act("/instagram", async () => { await IG.disconnect(await getCtx()); return "接続を解除しました（保存したトークンを削除）"; });
+}
+export async function runJobAction(f: FormData) {
+  const job = s(f, "job") as Job;
+  await act("/instagram", async () => {
+    if (!JOBS.includes(job)) throw new Error("不明なジョブです");
+    const r = await runJob(await getCtx(), job);
+    return `ジョブ ${job}: ${JSON.stringify(r).slice(0, 300)}`;
+  });
+}
+export async function testLineAction() {
+  await act("/instagram", async () => {
+    const r = await lineNotify("【MARE Social AI】LINE 通知のテストです");
+    if (!r.sent) throw new Error(`送信しませんでした: ${r.reason}`);
+    return "LINE にテスト通知を送りました";
+  });
+}
+export async function saveAutopilotAction(f: FormData) {
+  await act("/instagram", async () => {
+    const ctx = await getCtx();
+    const time = s(f, "publish_time");
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) throw new Error("公開時刻は HH:MM で入力してください");
+    const vals: [string, unknown][] = [
+      ["autopilot_enabled", s(f, "autopilot_enabled") === "on"], ["auto_schedule_on_approval", s(f, "auto_schedule_on_approval") === "on"],
+      ["publish_time", time], ["daily_produce_limit", Math.min(5, Math.max(1, Number(s(f, "daily_produce_limit")) || 2))],
+      ["produce_days_ahead", Math.min(7, Math.max(1, Number(s(f, "produce_days_ahead")) || 3))],
+    ];
+    for (const [k, v] of vals) await q(`insert into public.system_settings(org_id, key, value) values ($1,$2,$3::jsonb)
+      on conflict (org_id, key) do update set value=excluded.value, updated_at=now()`, [ctx.orgId, k, JSON.stringify(v)]);
+    return "運用設定を保存しました";
+  });
 }
 
 // ───── ブランド設定 ─────

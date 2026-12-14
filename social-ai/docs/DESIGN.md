@@ -32,7 +32,7 @@
 │   ダッシュボード / エージェント / 競合 / トレンド / 企画 / 制作 / 承認   │
 │   / 投稿管理 / 分析 / ブランド設定                                   │
 │ API Route: /api/render/slide（カルーセル画像 PNG 生成, next/og）      │
-│            /api/cron/*（週次ワークフロー起動: Vercel Cron, Phase 2）   │
+│            /api/cron/*（GitHub Actions から定期起動・CRON_SECRET） │
 ├──────────────────────────────────────────────────────────────────┤
 │ Orchestrator（src/lib/agents/orchestrator.ts）                     │
 │   ワークフロー定義 → 各エージェント実行 → agent_runs に記録          │
@@ -46,7 +46,7 @@
 └──────────────────────────────────────────────────────────────────┘
 ```
 
-- **ワークフローは独自ジョブ管理**（n8n は追加インフラになるため不採用）。Phase 1 は管理画面から手動起動、Phase 2 で Vercel Cron から同じ関数を呼ぶ。
+- **ワークフローは独自ジョブ管理**（n8n は追加インフラになるため不採用）。Phase 1 は管理画面から手動起動、Phase 2 で GitHub Actions（15分毎の公開確認が必要なため。Vercel Hobby の Cron は1日1回まで）から同じ関数を呼ぶ。
 - エージェントは「コードで順序を制御するワークフロー」として実装（各エージェント = 役割別システムプロンプト＋構造化出力のスキーマ）。
   自律ループ型エージェント（Managed Agents）は、コストと誤動作リスクの割に利点が小さいため Phase 1 では採用しない。
 - **決定的に判定できるもの（禁止表現・文字数・ハッシュタグ数・数値の出典有無・承認前の公開禁止）はコードで判定**し、LLM の判断と併用する。
@@ -60,11 +60,11 @@
 | Claude API (`claude-opus-5-5`) | 文章生成・企画・分析・ファクト/ブランドチェック・Web検索（リサーチ） | 1 | **未接続** | `ANTHROPIC_API_KEY` |
 | OpenAI Image API | 文字を含まない背景・イメージ画像 | 1（任意） | **未接続** | `OPENAI_API_KEY` |
 | Supabase | Postgres / Storage / Auth | 1→2 | 新規プロジェクト未作成（PGlite で代替中） | `DATABASE_URL` ほか |
-| Meta Instagram Graph API | 投稿公開・カルーセル・リール・インサイト・コメント | 2〜3 | **未接続** | Instagram プロアカウント、Facebook ページ連携 or Instagram Login、Meta アプリ、App Review（`instagram_business_content_publish` 等） |
+| Instagram API with Instagram Login（graph.instagram.com v27.0） | 投稿公開・カルーセル・インサイト・コメント | 2〜3 | 実装済み・**MARE アカウント未接続**（トークン待ち） | Instagram プロアカウント、Meta のビジネス型アプリ、`instagram_business_basic` / `instagram_business_content_publish`。自社アカウントのみなら Standard Access で App Review 不要。Facebook ページ不要 |
 | LINE Messaging API | 承認依頼・エラー通知 | 2 | 営業用アカウントで稼働中（Social AI 用は未設定） | 既存のプロキシ注入トークンを流用 or 専用チャネル |
 | Vercel | ホスティング・Cron | 2 | 未確認 | プロジェクト作成（Root Directory を `social-ai` に） |
 
-Instagram API の権限名・App Review 要件・投稿上限（24時間あたりの公開数上限）は**接続作業時に Meta の公式ドキュメントで最新を確認する**（本書の記載は設計上の前提で、確認済みの事実ではない）。
+2026-12 に Meta 公式ドキュメントで確認：カルーセルは子コンテナ（`is_carousel_item=true`）→親（`media_type=CAROUSEL`）→`media_publish`。画像は公開URLの JPEG のみ（8MB以下、4:5〜1.91:1）。公開数上限は `content_publishing_limit` で毎回確認する。長期トークンは60日で、発行24時間以降に `refresh_access_token` で更新できる（期限切れ後は不可）。他社アカウントを扱う SaaS 化時は Advanced Access（App Review＋ビジネス認証）が必要。
 
 ---
 
@@ -88,7 +88,7 @@ organizations ─┬─ memberships ── users(auth.users と 1:1)
                │              ├─ content_approvals（承認・差し戻し・修正指示の履歴, 追記のみ）
                │              ├─ publishing_schedules ── publishing_logs
                │              └─ instagram_insights（投稿単位）
-               ├─ instagram_accounts（トークンは DB に置かず Vault/環境変数参照）
+               ├─ instagram_accounts（長期トークンは APP_SECRET で AES-256-GCM 暗号化して保存。60日更新の結果を保持するため。環境変数 IG_ACCESS_TOKEN も可）
                ├─ analytics_reports（週次・月次）
                ├─ notifications
                └─ system_settings（キー/値）
@@ -119,7 +119,7 @@ organizations ─┬─ memberships ── users(auth.users と 1:1)
 | H クリエイティブ | スライド構成 | 1080×1350 PNG（文字はプログラム配置） | 実装（OpenAI 背景は任意） |
 | I ファクトチェック | 投稿案 | 主張ごとの判定・要確認箇所 | 実装（機械判定＋Claude Web検索） |
 | J 動画クリエイター | 企画 | リール台本・シーン・テロップ | 実装（台本まで。動画生成 API は将来） |
-| K 投稿管理 | 承認済み投稿 | 予約・公開ログ | Phase 2（承認済みのみ予約可の制約は実装済み） |
+| K 投稿管理 | 承認済み投稿 | 予約・公開ログ | 実装済み（公開直前に承認ハッシュ照合・上限確認・再試行・エラー記録） |
 | L コミュニティ管理 | コメント・DM | 分類・返信案 | Phase 2（自動送信はしない設計） |
 | M データ分析 | インサイト | 週次/月次レポート | Phase 3 |
 
@@ -172,7 +172,7 @@ Web 検索は検索1回あたり課金（2026-12時点の料金は要確認。�
 | 承認前の誤投稿 | 承認済み以外は予約不可（DBトリガー＋アプリ）。Phase 2 の公開処理も公開直前に承認レコードと内容ハッシュを照合 |
 | 日本語の文字化け・誤字 | 画像の文字は生成AIに描かせずフォント（Noto Sans JP, OFL）で配置。生成前に未対応文字を検出 |
 | 画像の権利 | 生成画像・素材は `content_assets` に生成元・ライセンス・プロンプトを記録。外部素材は利用条件の記入を必須化 |
-| Meta App Review が通らない／時間がかかる | Phase 1 は API なしで完結。審査は早めに申請（数週間を見込む） |
+| Meta の審査 | 自社アカウントのみは Standard Access で審査不要。SaaS 化（他社アカウント）時に Advanced Access の審査が必要 |
 | API 利用制限 | 公開数の上限・レート制限を投稿管理エージェントで管理し、超過時は翌枠へ繰り越し |
 | 公開リポジトリへの情報流出 | 秘密情報は環境変数のみ。生成データは DB（`.data/` は gitignore） |
 | プロンプトインジェクション（Web・コメント由来） | 調査結果は「データ」として渡し、指示として扱わない旨をシステムプロンプトに明記。コメント返信は自動送信しない |

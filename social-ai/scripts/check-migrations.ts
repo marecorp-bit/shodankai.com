@@ -1,10 +1,10 @@
 // マイグレーションを PGlite で実行し、RLS による組織分離と予約ガードを検証する
 import { PGlite } from "@electric-sql/pglite";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 
 const db = new PGlite();
 await db.exec(readFileSync("db/local-auth-shim.sql", "utf8"));
-await db.exec(readFileSync("db/migrations/0001_init.sql", "utf8"));
+for (const f of readdirSync("db/migrations").sort()) await db.exec(readFileSync(`db/migrations/${f}`, "utf8"));
 
 const u1 = "11111111-1111-1111-1111-111111111111", u2 = "22222222-2222-2222-2222-222222222222";
 await db.exec(`
@@ -45,4 +45,9 @@ await db.exec(`insert into public.content_approvals(org_id,post_id,post_version,
 blocked = false;
 try { await db.exec(`update public.content_approvals set comment='x'`); } catch { blocked = true; }
 results.push(`approval update blocked: ${blocked}`); if (!blocked) throw new Error("append-only");
+// 予約済みの投稿は内容を変更できない
+await db.exec(`update public.content_posts set status='scheduled' where id=(select id from public.content_posts limit 1)`);
+blocked = false;
+try { await db.exec(`update public.content_posts set caption='改ざん' where status='scheduled'`); } catch { blocked = true; }
+results.push(`scheduled post edit blocked: ${blocked}`); if (!blocked) throw new Error("post lock");
 console.log(results.join("\n")); console.log("OK: migration + RLS checks passed");
