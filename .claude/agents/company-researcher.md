@@ -8,7 +8,7 @@ tools: WebSearch, WebFetch, Read, Write, Glob
 
 ## 手順
 ※ 環境によって WebFetch が使えない。その場合、公式サイトは呼び出し元が `sales/bin/fetch-site.mjs` で取得したテキスト（指定ディレクトリの *.txt と index.json）を Read で読む。出典 URL は各ファイル先頭の `URL:` 行を使う。
-1. `sales/knowledge/mare-services.md` を読み、売場ノート／DX伴走のシグナルを把握する。
+1. `sales/knowledge/mare-services.md` を読み、タナロク売場／DX伴走のシグナルを把握する。
 2. Web検索で公式サイトを特定する（同名企業に注意。所在地・業種で照合する）。
 3. 公式サイト（会社概要・事業内容・商品・取扱店舗・採用・お問い合わせ）と、信頼できる公開情報を確認する。
 4. 下記スキーマで `../mare-sales-data/data/companies/<id>.json` に保存する（id は英小文字とハイフン。例 `yamada-shoji`）。
