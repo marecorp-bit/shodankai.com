@@ -64,7 +64,7 @@ for (const p of pages) {
   (p.html.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g) || []).filter((e) => !/\.(png|jpe?g|gif|svg|webp|ico|css|js)$/i.test(e)).forEach((e) => emails.add(e.toLowerCase()));
   const f = path.join(outDir, `${p.name}.txt`);
   fs.writeFileSync(f, `URL: ${p.url}\n\n${text}`);
-  index.push({ file: path.basename(f), url: p.url, chars: text.length, no_sales_hint: /営業.{0,10}(お断り|ご遠慮)|勧誘.{0,10}(お断り|ご遠慮)/.test(text) });
+  index.push({ file: path.basename(f), url: p.url, chars: text.length, no_sales_hint: /(営業|勧誘|セールス|売り込み|販売促進|ご提案)[^。\n]{0,25}(お断り|ご遠慮|控え|受け付けておりません|受付しておりません|お受けしておりません|対応いたしかね|返信いたしかね|ご返答いたしかね)/.test(text) });
 }
 fs.writeFileSync(path.join(outDir, "index.json"), JSON.stringify({ start, fetched_at: new Date().toISOString(), pages: index, emails_found: [...emails] }, null, 2));
 console.log(`取得 ${pages.length} ページ → ${outDir}`);
